@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master Portal - Oficina Irrigação</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        :root { --orange: #FF9800; --yellow: #FFD54F; --black: #121212; --card-bg: #1E1E1E; --green: #4CAF50; --red: #F44336; }
+        body { background-color: var(--black); color: #FFF; font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .header { background: #000; padding: 15px 25px; border-bottom: 3px solid var(--orange); display: flex; justify-content: space-between; align-items: center; }
+        .main-container { display: flex; flex: 1; overflow: hidden; }
+        .sidebar { width: 230px; background: #181818; border-right: 1px solid #333; padding: 20px; display: none; }
+        .content { flex: 1; padding: 25px; overflow-y: auto; background: #121212; }
+        .menu-item { padding: 12px; margin-bottom: 10px; cursor: pointer; border-radius: 4px; font-weight: bold; color: #aaa; transition: 0.3s; border-left: 4px solid transparent; font-size: 0.9em; display: none; }
+        .menu-item:hover { background: #252525; color: #FFF; }
+        .menu-item.active { background: #252525; color: var(--orange); border-left: 4px solid var(--orange); }
+        .card { background: var(--card-bg); padding: 20px; border-radius: 8px; border: 1px solid #333; margin-bottom: 20px; position: relative; }
+        .status-badge { padding: 4px 8px; border-radius: 4px; font-size: 0.7em; font-weight: 900; text-transform: uppercase; }
+        .status-PENDENTE { background: #444; } .status-EM_ANDAMENTO { background: var(--orange); color: #000; } .status-CONCLUIDO { background: var(--green); }
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; color: var(--orange); padding: 12px; border-bottom: 2px solid #333; font-size: 0.8em; }
+        td { padding: 12px; border-bottom: 1px solid #222; font-size: 0.85em; vertical-align: top; }
+        label { color: var(--yellow); display: block; margin-bottom: 5px; font-size: 0.8em; font-weight: bold; text-transform: uppercase; }
+        input, select, textarea { width: 100%; padding: 10px; margin-bottom: 15px; background: #2C2C2C; border: 1px solid #444; color: #FFF; border-radius: 4px; font-size: 1em; }
+        button { background: var(--orange); color: #000; border: none; padding: 12px; font-weight: 900; border-radius: 4px; cursor: pointer; width: 100%; text-transform: uppercase; }
+        #login-screen { position: fixed; inset: 0; background: var(--black); z-index: 1000; display: flex; justify-content: center; align-items: center; }
+        .suggestions { position: absolute; background: #333; width: calc(100% - 40px); border-radius: 0 0 4px 4px; max-height: 150px; overflow-y: auto; z-index: 100; top: 100px; display: none; border: 1px solid var(--orange); }
+        .suggestion-item { padding: 10px; cursor: pointer; border-bottom: 1px solid #444; font-size: 0.8em; }
+        .suggestion-item:hover { background: var(--orange); color: black; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen">
+    <div class="card" style="width: 350px;">
+        <h1 style="color: var(--orange); text-align: center;">OFICINA LOGIN</h1>
+        <label>MATRÍCULA</label><input type="text" id="login_mat">
+        <label>SENHA</label><input type="password" id="login_pass">
+        <button onclick="fazerLogin()">ENTRAR</button>
+        <p id="login_error" style="color:red; display:none; text-align:center; margin-top:10px;">Erro de Acesso!</p>
+    </div>
+</div>
+
+<div class="header">
+    <h1 style="color: var(--orange); margin:0;">OFICINA MASTER</h1>
+    <div style="text-align:right">
+        <b id="user-name">Usuário</b> | <span id="role-tag" style="color:var(--yellow)">...</span> | <a href="#" onclick="location.reload()" style="color:#666">Sair</a>
+    </div>
+</div>
+
+<div class="main-container">
+    <div class="sidebar" id="sidebar">
+        <div class="menu-item" id="menu-central" onclick="showModule('central')">CENTRAL O.S.</div>
+        <div class="menu-item" id="menu-compras" onclick="showModule('compras')">COMPRAS</div>
+        <div class="menu-item" id="menu-gestor" onclick="showModule('gestor')">DASHBOARDS</div>
+    </div>
+
+    <div class="content">
+        <div id="mod-central" style="display:none">
+            <div style="display: grid; grid-template-columns: 350px 1fr; gap: 20px;">
+                <div class="card">
+                    <h2>Nova O.S.</h2>
+                    <label>FROTA</label>
+                    <input type="text" id="os_frota" autocomplete="off" onkeyup="buscarFrotas(this.value)">
+                    <div id="listaSugestoes" class="suggestions"></div>
+                    
+                    <!-- Campo oculto para salvar o local real da frota -->
+                    <input type="hidden" id="os_local_real">
+
+                    <label>Nº O.S.</label><input type="text" id="os_number">
+                    <label>ÁREA RESPONSÁVEL</label>
+                    <select id="os_area"><option value="OPERACIONAL">OPERACIONAL</option><option value="ELETRICA">ELETRICA</option><option value="AUTO_ELETRICA">AUTO ELETRICA</option></select>
+                    <label>PROBLEMA CONSTATADO</label><textarea id="os_prob" rows="2"></textarea>
+                    <label>PONTO DE REFERÊNCIA (OPCIONAL)</label><input type="text" id="os_ref">
+                    <button onclick="salvarOS()">ABRIR O.S. WEB</button>
+                </div>
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h2>Monitor Real-Time</h2>
+                        <button onclick="iniciarMonitoramento()" style="width:auto; padding:5px 15px; font-size:0.7em;">SINCRONIZAR</button>
+                    </div>
+                    <table>
+                        <thead><tr><th>Frota / O.S.</th><th>Status</th><th>Tempo / Técnico</th><th>Ações</th></tr></thead>
+                        <tbody id="table-os"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="mod-compras" style="display:none"><div class="card"><h2>Suprimentos</h2><table id="table-compras"></table></div></div>
+        <div id="mod-gestor" style="display:none"><div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px"><div class="card"><canvas id="chartStatus"></canvas></div><div class="card"><canvas id="chartProd"></canvas></div></div></div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyAXe3vTTeUDmjB1IHyKLw0g2VfeN_HWxbI",
+        authDomain: "oficina-irrigacao.firebaseapp.com",
+        projectId: "oficina-irrigacao",
+        storageBucket: "oficina-irrigacao.firebasestorage.app",
+        messagingSenderId: "128192341762",
+        appId: "1:128192341762:web:f0cb6dadfe59b11dbf041b",
+        measurementId: "G-3BB81ZHVYG"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    let userRole = "", userName = "", tasksData = [], frotasData = [];
+
+    async function fazerLogin() {
+        const mat = document.getElementById('login_mat').value;
+        const pass = document.getElementById('login_pass').value;
+        const snap = await db.collection('users').where('registrationNumber','==',mat).where('password','==',pass).get();
+        if(!snap.empty) {
+            const u = snap.docs[0].data();
+            userRole = u.role; userName = u.name;
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('sidebar').style.display = 'block';
+            document.getElementById('user-name').innerText = userName;
+            document.getElementById('role-tag').innerText = userRole;
+            configurarPermissoes();
+            iniciarMonitoramento();
+        } else { document.getElementById('login_error').style.display = 'block'; }
+    }
+
+    function configurarPermissoes() {
+        document.getElementById('menu-central').style.display = 'block';
+        if(userRole === 'GESTOR' || userRole === 'DESENVOLVEDOR') {
+            document.getElementById('menu-compras').style.display = 'block';
+            document.getElementById('menu-gestor').style.display = 'block';
+        }
+        showModule(userRole === 'CENTRAL_IRRIGACAO' ? 'central' : 'gestor');
+    }
+
+    function showModule(m) {
+        ['central', 'compras', 'gestor'].forEach(mod => {
+            const el = document.getElementById('mod-'+mod);
+            if(el) el.style.display = (mod === m) ? 'block' : 'none';
+        });
+    }
+
+    function iniciarMonitoramento() {
+        db.collection('equipments').onSnapshot(snap => { frotasData = snap.docs.map(d => ({name: d.data().name, loc: d.data().location, id: d.id})); });
+        db.collection('tasks').onSnapshot(snap => { 
+            tasksData = snap.docs.map(doc => ({id: doc.id, ...doc.data()})); 
+            renderTabelaOS(); 
+        });
+        setInterval(renderTabelaOS, 1000);
+    }
+
+    function buscarFrotas(v) {
+        const div = document.getElementById('listaSugestoes');
+        if(!v) { div.style.display = 'none'; return; }
+        const filt = frotasData.filter(f => f.name.toLowerCase().includes(v.toLowerCase()));
+        div.innerHTML = filt.map(f => `<div class="suggestion-item" onclick="selF('${f.name}','${f.loc}')">${f.name} - ${f.loc}</div>`).join('');
+        div.style.display = filt.length ? 'block' : 'none';
+    }
+
+    function selF(n, l) { 
+        document.getElementById('os_frota').value = n; 
+        document.getElementById('os_local_real').value = l; // Salva o local para enviar
+        document.getElementById('listaSugestoes').style.display = 'none'; 
+    }
+
+    function getSec(t) {
+        if(!t) return Math.floor(Date.now()/1000);
+        return t.seconds || Math.floor(new Date(t).getTime()/1000) || Math.floor(Date.now()/1000);
+    }
+
+    function renderTabelaOS() {
+        const tbody = document.getElementById('table-os'); if(!tbody) return;
+        tbody.innerHTML = tasksData.filter(t => t.fromCentral || t.isFromCentral || t.osNumber).sort((a,b) => getSec(b.startDate) - getSec(a.startDate)).map(t => {
+            const agora = Math.floor(Date.now()/1000);
+            const espera = t.claimDate ? (getSec(t.claimDate) - getSec(t.startDate)) : (agora - getSec(t.startDate));
+            const exec = t.claimDate ? (t.completionDate ? (getSec(t.completionDate) - getSec(t.claimDate)) : (agora - getSec(t.claimDate))) : 0;
+            const fmt = (s) => `${Math.floor(s/60)}m ${s%60}s`;
+            
+            return `<tr>
+                <td><b>${t.equipmentName}</b><br><small style="color:var(--yellow)">O.S.: ${t.osNumber || 'S/N'}</small></td>
+                <td><span class="status-badge status-${t.status}">${t.status}</span></td>
+                <td><small>ESPERA: ${fmt(espera)}</small><br><b style="color:var(--green)">EXEC: ${fmt(exec)}</b><br><small>${t.assignedTechnician || '---'}</small></td>
+                <td><button onclick="apagarOS('${t.id}')" style="background:red; color:#fff; padding:5px">X</button></td>
+            </tr>`;
+        }).join('');
+    }
+
+    async function salvarOS() {
+        const f = document.getElementById('os_frota').value;
+        const p = document.getElementById('os_prob').value;
+        const localReal = document.getElementById('os_local_real').value || "Não Informado";
+        
+        if(!f || !p) return alert("Preencha Frota e Problema!");
+        
+        await db.collection('tasks').add({
+            equipmentName: f, 
+            osNumber: document.getElementById('os_number').value,
+            equipmentLocation: localReal, // ENVIANDO O LOCAL REAL PARA O APP
+            targetRole: document.getElementById('os_area').value, 
+            problemDescription: p, 
+            locationReference: document.getElementById('os_ref').value, 
+            status: 'PENDENTE', 
+            fromCentral: true, // NOME PADRONIZADO
+            startDate: new Date(),
+            assignedTechnician: "", 
+            requesterName: userName, 
+            steps: [{id:"0", description:"Abertura via Web Master", completed: false}]
+        });
+        
+        document.getElementById('os_frota').value = ""; 
+        document.getElementById('os_prob').value = "";
+        document.getElementById('os_local_real').value = "";
+        alert("O.S. Aberta com Sucesso!");
+    }
+
+    async function apagarOS(id) { if(confirm("Apagar?")) await db.collection('tasks').doc(id).delete(); }
+</script>
+</body>
+</html>
